@@ -554,6 +554,24 @@ aside{background:white;border-left:1px solid #dbe3f0;overflow:auto;scrollbar-wid
 @media(max-width:730px){#downloadRoom span,#copyRoom span,.actions .divider{display:none}#downloadRoom,#copyRoom{height:35px;width:33px}#preview{margin-left:3px}}
 @media(max-width:470px){header{padding:0 6px}#wordmark{font-size:16px}.actions .square,#downloadRoom,#copyRoom,#reset{width:28px}#preview{font-size:12px;padding:0 7px}#preview svg{display:none}}
 @media(max-width:340px){#wordmark{font-size:14px}.actions .square,#downloadRoom,#copyRoom,#reset{width:25px}}
+#welcome{position:fixed;inset:0;margin:auto;padding:0;width:min(494px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 40px);border:1px solid #d7e3f5;border-radius:19px;background:#fff;color:#263853;box-shadow:0 16px 70px #0b223b36;letter-spacing:-.025em;word-break:keep-all;overflow:auto;overscroll-behavior:contain;--g:clamp(20px,5vw,30px)}
+#welcome::backdrop{background:#14284769;backdrop-filter:blur(3px)}
+.welcomeHead,.welcomeFooter{display:flex;align-items:center;justify-content:space-between}
+.welcomeHead{padding:24px calc(var(--g) - 6px) 0 var(--g)}
+#usageTitle{font-size:23px;line-height:1.25;letter-spacing:-.055em;color:#233854;margin:0;font-weight:800}
+#dismissWelcome{width:34px;height:34px;border-radius:10px;color:#526580;background:#f0f5fb}
+#dismissWelcome:hover{background:#e3edff;color:#2858b8}
+#dismissWelcome:focus:not(:focus-visible){outline:none}
+#welcome ul{list-style:none;padding:0;margin:18px var(--g) 25px;color:#42536e;font-size:16px;line-height:1.7}
+#welcome li{position:relative;padding-left:17px}
+#welcome li+li{margin-top:12px}
+#welcome li::before{content:"";position:absolute;left:1px;top:.72em;width:5px;height:5px;background:#648ce0;box-shadow:1px 1px #bed2fb}
+.welcomeFooter{border-top:1px solid #e0eaf7;background:#f1f6ff;padding:0 var(--g);min-height:80px;color:#395f9e;font-size:16px}
+#welcomePets{display:flex;align-items:center;overflow:hidden;height:80px;flex:none}
+#welcomePets img{height:101px;margin:12px -13px 0;image-rendering:pixelated}
+#welcomePets img:first-child{margin-left:-5px}
+#welcomePets img:last-child{margin-right:-5px}
+@media(max-width:420px){#welcome ul{line-height:1.6}#welcomePets img{height:80px;margin:10px -10px 0}.welcomeFooter{font-size:15px;padding-right:12px}}
 #tabs button{white-space:nowrap}
 #tabs button:last-child{flex:1.26}
 #talkPanel{padding:20px var(--pad) 30px}
@@ -680,6 +698,20 @@ aside{background:white;border-left:1px solid #dbe3f0;overflow:auto;scrollbar-wid
  </aside>
 </main>
 <div id="toast" role="status"></div>
+<dialog id="welcome" aria-labelledby="usageTitle">
+ <div class="welcomeHead">
+  <h2 id="usageTitle">사용 안내</h2>
+  <button id="dismissWelcome" type="button" aria-label="사용 안내 닫기" autofocus>
+   <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+ </div>
+ <ul>
+  <li>바이브 코딩(Chat GPT 6.3 Astra 사용)을 통해 제작한 툴로 2차 배포 및 수정 등 모두 자유롭게 해주세요.</li>
+  <li>사용 시 출처 기재 필요하지 않습니다.</li>
+  <li>기본 세팅은 배포자 본인의 개인 홈페이지 소개로 되어있습니다. 참고를 위해 그대로 두었으나 기본 비공개 계정으로 활동하고 있어 관련 문의는 받지 않습니다.</li>
+ </ul>
+ <div class="welcomeFooter"><strong>즐거운 덕질 되세요...</strong><span id="welcomePets" aria-hidden="true"></span></div>
+</dialog>
 <dialog id="sourceDialog" aria-labelledby="manualTitle">
 <h2 id="manualTitle">서재 소스코드</h2><p>브라우저가 자동 복사를 허용하지 않았어요. 아래 코드를 복사해서 스크립트가 허용된 HTML 입력란에 붙여 넣어 주세요.</p>
 <textarea readonly id="manualCode" wrap="off" aria-label="복사할 소스코드"></textarea>
@@ -1015,7 +1047,36 @@ function projectScene(k){
  if(views.size>=6)views.delete(views.keys().next().value);
  views.set(k,output);return output;
 }
-function paintScene(scene,output,options,hover){
+// The editor selects one material. Visitors see a continuous outside contour
+// around all the materials belonging to the same interactive object.
+function outlineFor(scene,owner){
+ const {mask}=scene,blanket=owner===14&&!opts.talks[15];
+ const key=owner*2+Number(blanket);
+ if(scene.outline?.key===key)return scene.outline.edge;
+ const belongs=Uint8Array.from({length:parts.length},(_,m)=>Number((m===31?31:mainId(m))===owner||m===15&&blanket));
+ const seen=new Uint8Array(N),edge=new Uint8Array(N),queue=new Int32Array(N);
+ let read=0,end=0;
+ function visit(i){
+  if(seen[i])return;
+  seen[i]=1;
+  if(belongs[mask[i]])edge[i]=1;
+  else queue[end++]=i;
+ }
+ // Flood from the canvas border so internal openings aren't outlined.
+ for(let x=0;x<RW;x++){visit(x);visit(N-RW+x)}
+ for(let y=0;y<N;y+=RW){visit(y);visit(y+RW-1)}
+ while(read<end){
+  const i=queue[read++],x=i%RW;
+  if(x)visit(i-1);
+  if(x<RW-1)visit(i+1);
+  if(i>=RW)visit(i-RW);
+  if(i<N-RW)visit(i+RW);
+ }
+ scene.outline={key,edge};
+ return edge;
+}
+function paintScene(scene,output,options,hover,whole=false){
+ const edge=whole&&hover?outlineFor(scene,hover):null;
  const {faces,indices,curt,mask,light,shade}=scene,{rgb,mat}=geometry;
  const colors=options.colors,targets=[],gain=[];
  for(const key in colors){
@@ -1053,8 +1114,8 @@ function paintScene(scene,output,options,hover){
    if(!alpha)alpha=ar;
   }
   r*=rr;g*=gg;b*=bb;
-  if(hover&&hover===mask[i]){
-   let e=mask[i-1]!==hover||mask[i+1]!==hover||mask[i+484]!==hover||mask[i-484]!==hover?.79:.1;
+  if(hover&&(edge?edge[i]:hover===mask[i])){
+   let e=edge||mask[i-1]!==hover||mask[i+1]!==hover||mask[i+484]!==hover||mask[i-484]!==hover?.79:.1;
    r+=(166-r)*e;g+=(229-g)*e;b+=(255-b)*e;
   }
   output[off]=r;output[off+1]=g;output[off+2]=b;output[off+3]=alpha;
@@ -1164,7 +1225,7 @@ const $room=$('#polar-study'),board=$('.pr-board'),canvas=$('.pr-room'),pen=canv
 
 const previewMode=true,category=0;let hover=0,paintId;
 function paint(){
- if(!view)return;paintScene(view,frame.data,opts,hover);pen.putImageData(frame,0,0);drawFish(performance.now());
+ if(!view)return;paintScene(view,frame.data,opts,hover,previewMode);pen.putImageData(frame,0,0);drawFish(performance.now());
 }
 function repaint(){if(!paintId)paintId=requestAnimationFrame(()=>{paintId=0;paint()})}
 function changeCamera(n){
@@ -1285,8 +1346,14 @@ const stageArea=$('.workspace'),opened=new Map();
 function closeTalk(id){
  if(id===undefined){for(const key of [...opened.keys()])closeTalk(key);return}
  const t=opened.get(id);if(!t)return;
- clearTimeout(t.timer);t.balloon.remove();opened.delete(id);
+ clearTimeout(t.timer);clearTimeout(t.dismiss);t.balloon.remove();opened.delete(id);
  if(id>=90)window.petSpeech?.(id-90,false);
+}
+// Copy feedback and the animal's activity must have independent lifetimes.
+function resumeAnimalAfter(t,delay){
+ if(t.id<90)return;
+ clearTimeout(t.dismiss);
+ t.dismiss=setTimeout(()=>{if(opened.get(t.id)===t)closeTalk(t.id)},delay);
 }
 function newNote(id){
  const balloon=document.createElement('div');
@@ -1311,6 +1378,7 @@ function newNote(id){
   if(success)manual.hidden=true;
   else{scheduleBalloon();requestAnimationFrame(()=>{scrollNote.scrollTop=scrollNote.scrollHeight;field.select()})}
  }
+ resumeAnimalAfter(t,success?2200:8000);
  copyNote.textContent=success?'복사 완료':'직접 복사';
  scheduleBalloon();
  clearTimeout(t.timer);
@@ -1345,6 +1413,7 @@ function displayTalk(id){
  const {balloon,scrollNote,copyNote,manual,words,titleNote}=opened.get(id)||newNote(id);
  opened.get(id).signature=noteSignature(id);
  const text=data.text.trim();
+ if(id>=90)resumeAnimalAfter(opened.get(id),Math.min(8000,Math.max(hasLink(data)?5500:3500,1800+[...text].length*95)));
  const line=text.indexOf('\n');
  const header=data.heading?(line<0?text:text.slice(0,line)):'';
  titleNote.hidden=!header;titleNote.textContent=header;
@@ -1458,7 +1527,7 @@ function bindRoom(){
 
   if(down){if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)down.moved=true;return}
   if(e.pointerType!=='mouse')return;
-  let id=pickPart(e);if(previewMode&&!talkHit(id)&&id!==4)id=0;
+  let id=pickPart(e);if(previewMode&&id!==4)id=talkHit(id);
 
   if(hover!==id){hover=id;repaint()}
  });
@@ -2360,7 +2429,36 @@ function projectScene(k){
  if(views.size>=6)views.delete(views.keys().next().value);
  views.set(k,output);return output;
 }
-function paintScene(scene,output,options,hover){
+// The editor selects one material. Visitors see a continuous outside contour
+// around all the materials belonging to the same interactive object.
+function outlineFor(scene,owner){
+ const {mask}=scene,blanket=owner===14&&!opts.talks[15];
+ const key=owner*2+Number(blanket);
+ if(scene.outline?.key===key)return scene.outline.edge;
+ const belongs=Uint8Array.from({length:parts.length},(_,m)=>Number((m===31?31:mainId(m))===owner||m===15&&blanket));
+ const seen=new Uint8Array(N),edge=new Uint8Array(N),queue=new Int32Array(N);
+ let read=0,end=0;
+ function visit(i){
+  if(seen[i])return;
+  seen[i]=1;
+  if(belongs[mask[i]])edge[i]=1;
+  else queue[end++]=i;
+ }
+ // Flood from the canvas border so internal openings aren't outlined.
+ for(let x=0;x<RW;x++){visit(x);visit(N-RW+x)}
+ for(let y=0;y<N;y+=RW){visit(y);visit(y+RW-1)}
+ while(read<end){
+  const i=queue[read++],x=i%RW;
+  if(x)visit(i-1);
+  if(x<RW-1)visit(i+1);
+  if(i>=RW)visit(i-RW);
+  if(i<N-RW)visit(i+RW);
+ }
+ scene.outline={key,edge};
+ return edge;
+}
+function paintScene(scene,output,options,hover,whole=false){
+ const edge=whole&&hover?outlineFor(scene,hover):null;
  const {faces,indices,curt,mask,light,shade}=scene,{rgb,mat}=geometry;
  const colors=options.colors,targets=[],gain=[];
  for(const key in colors){
@@ -2398,8 +2496,8 @@ function paintScene(scene,output,options,hover){
    if(!alpha)alpha=ar;
   }
   r*=rr;g*=gg;b*=bb;
-  if(hover&&hover===mask[i]){
-   let e=mask[i-1]!==hover||mask[i+1]!==hover||mask[i+484]!==hover||mask[i-484]!==hover?.79:.1;
+  if(hover&&(edge?edge[i]:hover===mask[i])){
+   let e=edge||mask[i-1]!==hover||mask[i+1]!==hover||mask[i+484]!==hover||mask[i-484]!==hover?.79:.1;
    r+=(166-r)*e;g+=(229-g)*e;b+=(255-b)*e;
   }
   output[off]=r;output[off+1]=g;output[off+2]=b;output[off+3]=alpha;
@@ -2722,7 +2820,7 @@ let opts=defaults(),selected=2,category=0,page=0,previewMode=false,zoom=100,hove
 let historyStack=[],future=[],changing=null,timer,paintId;
 function inform(msg){const t=$('#toast');t.textContent=msg;t.classList.add('shown');clearTimeout(timer);timer=setTimeout(()=>t.classList.remove('shown'),1600)}
 function paint(){
- if(!view)return;paintScene(view,frame.data,opts,hover);pen.putImageData(frame,0,0);drawFish(performance.now());
+ if(!view)return;paintScene(view,frame.data,opts,hover,previewMode);pen.putImageData(frame,0,0);drawFish(performance.now());
 }
 function repaint(){if(!paintId)paintId=requestAnimationFrame(()=>{paintId=0;paint()})}
 function changeCamera(n){
@@ -3409,8 +3507,14 @@ const stageArea=$('.workspace'),opened=new Map();
 function closeTalk(id){
  if(id===undefined){for(const key of [...opened.keys()])closeTalk(key);return}
  const t=opened.get(id);if(!t)return;
- clearTimeout(t.timer);t.balloon.remove();opened.delete(id);
+ clearTimeout(t.timer);clearTimeout(t.dismiss);t.balloon.remove();opened.delete(id);
  if(id>=90)window.petSpeech?.(id-90,false);
+}
+// Copy feedback and the animal's activity must have independent lifetimes.
+function resumeAnimalAfter(t,delay){
+ if(t.id<90)return;
+ clearTimeout(t.dismiss);
+ t.dismiss=setTimeout(()=>{if(opened.get(t.id)===t)closeTalk(t.id)},delay);
 }
 function newNote(id){
  const balloon=document.createElement('div');
@@ -3435,6 +3539,7 @@ function newNote(id){
   if(success)manual.hidden=true;
   else{scheduleBalloon();requestAnimationFrame(()=>{scrollNote.scrollTop=scrollNote.scrollHeight;field.select()})}
  }
+ resumeAnimalAfter(t,success?2200:8000);
  copyNote.textContent=success?'복사 완료':'직접 복사';
  scheduleBalloon();
  clearTimeout(t.timer);
@@ -3483,6 +3588,7 @@ function displayTalk(id){
  const {balloon,scrollNote,copyNote,manual,words,titleNote}=opened.get(id)||newNote(id);
  opened.get(id).signature=noteSignature(id);
  const text=data.text.trim();
+ if(id>=90)resumeAnimalAfter(opened.get(id),Math.min(8000,Math.max(hasLink(data)?5500:3500,1800+[...text].length*95)));
  const line=text.indexOf('\n');
  const header=data.heading?(line<0?text:text.slice(0,line)):'';
  titleNote.hidden=!header;titleNote.textContent=header;
@@ -3833,7 +3939,7 @@ function setup(){
   if(placing){dropAt=nearest(e);drawGrid();return}
   if(down){if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)down.moved=true;return}
   if(e.pointerType!=='mouse')return;
-  let id=pickPart(e);if(previewMode&&!talkHit(id)&&id!==4)id=0;
+  let id=pickPart(e);if(previewMode&&id!==4)id=talkHit(id);
   track.style.cursor=(previewMode||category===4)&&id?'pointer':placing?'crosshair':'';
   if(hover!==id){hover=id;repaint()}
  });
@@ -3877,13 +3983,24 @@ function setup(){
   $('#'+id).onchange=()=>{commit();refreshHistory()};
  }
  document.addEventListener('keydown',e=>{
-  if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;
+  if($('#welcome').open||['INPUT','TEXTAREA'].includes(e.target.tagName))return;
   if(e.key==='Escape'&&placing){placing=false;sync();return}
   if(e.key==='Escape'&&previewMode)togglePreview();
   if(!previewMode&&(e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();recall(e.shiftKey||e.key.toLowerCase()==='y')}
  });
  sync();
 }
+function welcomeOnce(){
+ const key='roomlet.studio.welcome.v1',box=$('#welcome');
+ try{if(localStorage.getItem(key)==='seen')return}catch{}
+ $('#dismissWelcome').onclick=()=>box.close();
+ box.addEventListener('close',()=>{try{localStorage.setItem(key,'seen')}catch{}},{once:true});
+ box.showModal();
+ requestAnimationFrame(()=>{
+  if(box.open&&window.petPortrait)$('#welcomePets').innerHTML=speciesImage('dog')+speciesImage('cat');
+ });
+}
+welcomeOnce();
 window.drawRoomAngle=changeCamera;window.arranging=()=>placing;
 setup();
 (async()=>{

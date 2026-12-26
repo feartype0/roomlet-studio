@@ -1280,23 +1280,22 @@ function talkHit(part){
  if(id===15&&!opts.talks[15])return talkHit(14);
  return 0;
 }
-let talkId=90,activeTalk=null,balloonFrame;
+let talkId=90,balloonFrame;
 const stageArea=$('.workspace'),opened=new Map();
 function closeTalk(id){
  if(id===undefined){for(const key of [...opened.keys()])closeTalk(key);return}
  const t=opened.get(id);if(!t)return;
  clearTimeout(t.timer);t.balloon.remove();opened.delete(id);
- if(activeTalk===t)activeTalk=null;
  if(id>=90)window.petSpeech?.(id-90,false);
 }
-function newNote(id,editing){
+function newNote(id){
  const balloon=document.createElement('div');
  balloon.className='sayBox';balloon.hidden=true;balloon.setAttribute('role','group');
  balloon.innerHTML='<div class="noteBack"></div><div class="noteTail"></div><div class="noteScroll" tabindex="0"><div class="noteHeading"></div><div class="noteWords"></div><button class="copyNote">링크 복사</button><div class="copyManual" hidden><input aria-label="복사할 주소" readonly><small>주소를 선택해 직접 복사해 주세요.</small></div></div>';
 
  const scrollNote=balloon.querySelector('.noteScroll'),copyNote=balloon.querySelector('.copyNote'),manual=balloon.querySelector('.copyManual');
- const t={id,editing,balloon,scrollNote,copyNote,manual,words:balloon.querySelector('.noteWords'),titleNote:balloon.querySelector('.noteHeading')};
- stageArea.append(balloon);opened.set(id,t);if(editing)activeTalk=t;
+ const t={id,balloon,scrollNote,copyNote,manual,words:balloon.querySelector('.noteWords'),titleNote:balloon.querySelector('.noteHeading')};
+ stageArea.append(balloon);opened.set(id,t);
  if(id>=90)window.petSpeech?.(id-90,true);
  copyNote.onclick=async()=>{
  const current=t;
@@ -1323,10 +1322,14 @@ manual.querySelector('input').onclick=e=>e.target.select();
 }
 function toggleTalk(id){
  if(opened.has(id)){closeTalk(id);return}
- if(talkHit(id))displayTalk(id,false);
+ if(talkHit(id))displayTalk(id);
+}
+function interact(id){
+ const hit=talkHit(id);
+ if(hit)toggleTalk(hit);
 }
 window.animalClick=i=>{
- toggleTalk(i+90);
+ interact(i+90);
 };
 
 window.hoverSeat=t=>{hover=t==='chair'?13:t==='sofa'?14:0;repaint()};
@@ -1335,10 +1338,12 @@ window.followPet=(i,bb)=>{
  const key=[bb.l,bb.t,bb.r,bb.b,bb.visible].join();
  if(t.petKey!==key){t.petKey=key;scheduleBalloon()}
 };
-function displayTalk(id,editing){
+const noteSignature=id=>JSON.stringify([talkData(id),paperOf(id),talkLabel(id)]);
+function displayTalk(id){
  const data=talkData(id);
  if(!data.on||(!data.text.trim()&&!hasLink(data))||!talkShown(id)){closeTalk(id);return}
- const {balloon,scrollNote,copyNote,manual,words,titleNote}=opened.get(id)||newNote(id,editing);
+ const {balloon,scrollNote,copyNote,manual,words,titleNote}=opened.get(id)||newNote(id);
+ opened.get(id).signature=noteSignature(id);
  const text=data.text.trim();
  const line=text.indexOf('\n');
  const header=data.heading?(line<0?text:text.slice(0,line)):'';
@@ -1460,10 +1465,11 @@ function bindRoom(){
  track.addEventListener('pointerup',e=>{
   const id=pickPart(e);
   if(down&&!down.moved){
-    const hit=talkHit(id);
+   if(id){
     if(id===4)curtain();
-    if(hit)toggleTalk(hit);
+    interact(id);
     hover=0;repaint();
+   }
   }
   down=null;
  });
@@ -2793,7 +2799,7 @@ const snapshot=()=>JSON.stringify(opts);
 function undoData(old){if(old===snapshot())return;scheduleSave();historyStack.push(old);if(historyStack.length>80)historyStack.shift();future=[];refreshHistory()}
 function commit(){if(changing!==null){undoData(changing);changing=null}}
 function edit(fn){commit();const old=snapshot();fn();undoData(old);sync()}
-function recall(isRedo){commit();closeTalk();const src=isRedo?future:historyStack,dest=isRedo?historyStack:future;if(src.length){dest.push(snapshot());opts=JSON.parse(src.pop());sync();scheduleSave()}}
+function recall(isRedo){commit();const src=isRedo?future:historyStack,dest=isRedo?historyStack:future;if(src.length){dest.push(snapshot());opts=JSON.parse(src.pop());sync();scheduleSave()}}
 function refreshHistory(){$('#undo').disabled=!historyStack.length;$('#redo').disabled=!future.length}
 function btn(html,handler,name,active){
  const b=document.createElement('button');b.type='button';b.innerHTML=html;b.onclick=handler;
@@ -2801,7 +2807,7 @@ function btn(html,handler,name,active){
  if(active!==undefined)b.setAttribute('aria-pressed',String(active));return b;
 }
 function select(id){
- commit();closeTalk();
+ commit();
  category=catalog.findIndex(group=>group.items.some(variants=>variants.includes(id)));
  if(category<0){category=0;return}
  page=Math.floor(catalog[category].items.findIndex(a=>a.includes(id))/6);
@@ -2839,12 +2845,12 @@ function sliders(){
  }
 }
 function sync(){
- refreshScene();showItems();if(category<3)colorUI();drawGrid();sliders();refreshHistory();
+ refreshScene();refreshNotes();showItems();if(category<3)colorUI();drawGrid();sliders();refreshHistory();
  $$('.weather button').forEach(b=>b.setAttribute('aria-pressed',String(opts.weather===b.dataset.sky)));
  drawSky(performance.now());paint();
 }
 function togglePreview(){
- commit();closeTalk();placing=false;document.body.classList.remove('placing');drawGrid();previewMode=!previewMode;hover=0;
+ commit();placing=false;document.body.classList.remove('placing');drawGrid();previewMode=!previewMode;hover=0;
  document.body.classList.toggle('viewing',previewMode);
  $('#preview').setAttribute('aria-pressed',String(previewMode));
  $('#preview').innerHTML=previewMode?icon('pen',17)+'편집하기':icon('eye',19)+'미리보기';
@@ -2936,7 +2942,6 @@ function showItems(){
  $('#tabs').replaceChildren(...catalog.map((v,i)=>btn(v.name,()=>select(v.items[0][0]),'',category===i)),btn('동물',openPets,'',category===3),btn('말풍선',()=>openTalk(category===3?90+slot:category===4?talkId:talkGroup(selected)),'',category===4));
  $('.panel').hidden=category>=3;$('#talkPanel').hidden=category!==4;$('#petsPanel').hidden=category!==3;
  if(category===4){talkEditor();return}
- if(activeTalk?.editing)closeTalk();
  if(category===3){showPets();return}
 
  const group=catalog[category],sub=group.items.find(a=>a.includes(selected)),id=sub[0],on=shown(id),lock=blocked(id);
@@ -3149,7 +3154,7 @@ function speciesImage(id){
  return '<img alt="" src="'+thumbCache.get(id)+'">';
 }
 function openPets(){
- commit();closeTalk();category=3;placing=false;hover=0;adding=false;
+ commit();category=3;placing=false;hover=0;adding=false;
  document.body.classList.remove('placing');
  if(!previewMode)$('.hint>span').textContent='드래그로 회전  ·  클릭으로 선택';
  sync();$('aside').scrollTop=0;
@@ -3399,23 +3404,22 @@ function talkShortcut(id,pet=false){
  const b=btn(speechIcon+(pet?'대사':'말풍선'),()=>openTalk(id),talkLabel(id)+' 말풍선 편집');
  b.className='talkShortcut';return b;
 }
-let talkId=90,activeTalk=null,balloonFrame;
+let talkId=90,balloonFrame;
 const stageArea=$('.workspace'),opened=new Map();
 function closeTalk(id){
  if(id===undefined){for(const key of [...opened.keys()])closeTalk(key);return}
  const t=opened.get(id);if(!t)return;
  clearTimeout(t.timer);t.balloon.remove();opened.delete(id);
- if(activeTalk===t)activeTalk=null;
  if(id>=90)window.petSpeech?.(id-90,false);
 }
-function newNote(id,editing){
+function newNote(id){
  const balloon=document.createElement('div');
  balloon.className='sayBox';balloon.hidden=true;balloon.setAttribute('role','group');
  balloon.innerHTML='<div class="noteBack"></div><div class="noteTail"></div><div class="noteScroll" tabindex="0"><div class="noteHeading"></div><div class="noteWords"></div><button class="copyNote">링크 복사</button><div class="copyManual" hidden><input aria-label="복사할 주소" readonly><small>주소를 선택해 직접 복사해 주세요.</small></div></div>';
 
  const scrollNote=balloon.querySelector('.noteScroll'),copyNote=balloon.querySelector('.copyNote'),manual=balloon.querySelector('.copyManual');
- const t={id,editing,balloon,scrollNote,copyNote,manual,words:balloon.querySelector('.noteWords'),titleNote:balloon.querySelector('.noteHeading')};
- stageArea.append(balloon);opened.set(id,t);if(editing)activeTalk=t;
+ const t={id,balloon,scrollNote,copyNote,manual,words:balloon.querySelector('.noteWords'),titleNote:balloon.querySelector('.noteHeading')};
+ stageArea.append(balloon);opened.set(id,t);
  if(id>=90)window.petSpeech?.(id-90,true);
  copyNote.onclick=async()=>{
  const current=t;
@@ -3440,18 +3444,30 @@ manual.querySelector('input').onclick=e=>e.target.select();
 
  return t;
 }
-function openTalk(id){
- commit();closeTalk();placing=false;dropAt=null;hover=0;category=4;talkId=id;
+function openTalk(id,show=true){
+ commit();placing=false;dropAt=null;hover=0;category=4;talkId=id;
 
  document.body.classList.remove('placing');sync();$('aside').scrollTop=0;
+ if(show&&!opened.has(id))displayTalk(id);
+}
+// A panel redraw must never reopen a dismissed balloon or hide an unrelated one.
+function refreshNotes(){
+ for(const [id,t] of opened){
+  if(!talkShown(id)||!talkHit(id)){closeTalk(id);continue}
+  if(t.signature!==noteSignature(id))displayTalk(id);
+ }
 }
 function toggleTalk(id){
  if(opened.has(id)){closeTalk(id);return}
- if(talkHit(id))displayTalk(id,false);
+ if(talkHit(id))displayTalk(id);
+}
+function interact(id){
+ const hit=talkHit(id);
+ if(hit)toggleTalk(hit);
 }
 window.animalClick=i=>{
- if(!previewMode&&category===4)openTalk(i+90);
- else toggleTalk(i+90);
+ if(!previewMode&&category===4)openTalk(i+90,false);
+ interact(i+90);
 };
 
 window.hoverSeat=t=>{hover=t==='chair'?13:t==='sofa'?14:0;repaint()};
@@ -3460,10 +3476,12 @@ window.followPet=(i,bb)=>{
  const key=[bb.l,bb.t,bb.r,bb.b,bb.visible].join();
  if(t.petKey!==key){t.petKey=key;scheduleBalloon()}
 };
-function displayTalk(id,editing){
+const noteSignature=id=>JSON.stringify([talkData(id),paperOf(id),talkLabel(id)]);
+function displayTalk(id){
  const data=talkData(id);
  if(!data.on||(!data.text.trim()&&!hasLink(data))||!talkShown(id)){closeTalk(id);return}
- const {balloon,scrollNote,copyNote,manual,words,titleNote}=opened.get(id)||newNote(id,editing);
+ const {balloon,scrollNote,copyNote,manual,words,titleNote}=opened.get(id)||newNote(id);
+ opened.get(id).signature=noteSignature(id);
  const text=data.text.trim();
  const line=text.indexOf('\n');
  const header=data.heading?(line<0?text:text.slice(0,line)):'';
@@ -3570,7 +3588,7 @@ function talkEditor(){
  const keep=()=>{opts.talks[id]=data};
  const update=fn=>{commit();const old=snapshot();fn();keep();undoData(old);live()};
  const available=talkShown(id);
- $('.hint>span').textContent='클릭으로 대상 선택  ·  드래그로 회전';
+ $('.hint>span').textContent='같은 대상 다시 눌러 닫기  ·  드래그로 회전';
  host.innerHTML=`
  <div class="talkHead"><h3>상호작용 대상</h3><button id="talkOn" aria-label="말풍선 사용"></button></div>
  <label class="talkSelect"><select aria-label="상호작용 대상 선택" id="talkSelect"></select><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></label>
@@ -3599,7 +3617,7 @@ function talkEditor(){
  const text=$('#talkText'),input=$('#talkURL'),power=$('#talkOn'),link=$('#linkOn');
  text.value=data.text;input.value=data.url;
  const toggle=(el,state)=>{el.setAttribute('aria-pressed',state);el.textContent=state?'사용 중':'꺼짐'};
- function live(){
+ function live(preview=true){
   toggle(power,data.on);toggle(link,data.link);
   $('#makeTitle').setAttribute('aria-pressed',data.heading);
   $('#linkFields').hidden=!data.link;
@@ -3609,8 +3627,9 @@ function talkEditor(){
   $('#talkCount').textContent=data.text.length+'자';
   const ready=data.on&&available&&(data.text.trim()||hasLink(data));
   $('#seeSpeech').disabled=!ready;
-  if(ready)displayTalk(id,true);else closeTalk();
-  const occluded=ready&&activeTalk&&!anchorBox(activeTalk);
+  if(!ready)closeTalk(id);
+  else if(preview)displayTalk(id);
+  const occluded=ready&&opened.has(id)&&!anchorBox(opened.get(id));
   $('#targetHint').textContent=!available?'숨겨진 대상이에요. 방에 표시하면 말풍선이 보여요.':occluded?'대상이 가려져 있어요. 방을 돌려 확인해 보세요.':id===4?'미리보기에서 커튼을 누르면 개폐와 말풍선이 함께 작동해요.':!data.on?'문구를 입력하면 말풍선이 켜져요.':'방에서 대상을 직접 눌러 바꿀 수 있어요.';
  }
  const typing=(field,key)=>{
@@ -3625,7 +3644,7 @@ function talkEditor(){
  power.onclick=()=>update(()=>{data.on=!data.on});
  link.onclick=()=>{update(()=>{data.link=!data.link;if(data.link)data.on=true});if(data.link)$('#talkURL').focus({preventScroll:true})};
  $('#makeTitle').onclick=()=>update(()=>data.heading=!data.heading);
- $('#seeSpeech').onclick=()=>{closeTalk();live()};
+ $('#seeSpeech').onclick=()=>live();
  const setColors=colors=>{data.colors=colors;keep()};
  for(const [k,label] of Object.entries(swatchNames)){
   const row=document.createElement('div');row.className='colorField';
@@ -3654,7 +3673,7 @@ function talkEditor(){
  };
  const back=$('#goBack');back.textContent=pet?'동물 꾸미기':talkLabel(id)+' 꾸미기';
  back.onclick=()=>{if(pet){slot=id-90;openPets()}else select(id)};
- live();
+ live(false);
 }
 
 // One local draft per browser. Only finished room settings go into the player.
@@ -3823,15 +3842,15 @@ function setup(){
   if(placing){
    const d=nearest(e);if(d)moveTo(d);else inform('표시된 범위 안을 눌러 주세요.');
   }else if(down&&!down.moved){
-   if(!previewMode&&category===4){
-    if(id)openTalk(talkGroup(id));
-   }else if(previewMode){
-    const hit=talkHit(id);
-    if(id===4)curtain();
-    if(hit)toggleTalk(hit);
+   if(id){
+    if(!previewMode){
+     if(category===4)openTalk(talkGroup(id),false);
+     else select(id);
+    }
+    if(id===4&&(previewMode||category!==4))curtain();
+    interact(id);
     hover=0;repaint();
-   }else if(id===4){hover=0;if(selected!==4)select(4);curtain()}
-   else if(id)select(id);
+   }
   }
   down=null;
  });
@@ -3859,7 +3878,6 @@ function setup(){
  }
  document.addEventListener('keydown',e=>{
   if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;
-  if(e.key==='Escape'&&activeTalk){closeTalk();return}
   if(e.key==='Escape'&&placing){placing=false;sync();return}
   if(e.key==='Escape'&&previewMode)togglePreview();
   if(!previewMode&&(e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();recall(e.shiftKey||e.key.toLowerCase()==='y')}
